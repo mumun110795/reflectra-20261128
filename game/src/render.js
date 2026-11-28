@@ -64,7 +64,11 @@ export function createRenderer(canvas) {
       g.fillRect(sx + 2, sy + 2, TILE - 4, TILE - 4);
       const cx = sx + TILE / 2;
       const cy = sy + TILE / 2;
-      const pulse = 0.7 + 0.3 * Math.sin(time * 2.4 + x * 0.7);
+      // Shard light: a quick shimmer riding on the same slow breath the Mirror Line seam wears, so
+      // the two glows swell together instead of fighting for the eye.
+      const shimmer = 0.5 + 0.5 * Math.sin(time * 2.4 + x * 0.7);
+      const breath = 0.5 + 0.5 * Math.sin(time * 0.85 - Math.PI / 2);
+      const pulse = 0.64 + 0.22 * shimmer + 0.14 * breath;
       g.save();
       g.globalCompositeOperation = 'lighter';
       const glow = g.createRadialGradient(cx, cy, 1, cx, cy, TILE * 1.4);
@@ -92,6 +96,24 @@ export function createRenderer(canvas) {
       g.closePath();
       g.fill();
       g.restore();
+      // A gentle glint slides across the shard as the clock advances, catching the light now and then.
+      const glint = Math.pow(0.5 + 0.5 * Math.sin(time * 1.6 + x * 1.3), 5);
+      if (glint > 0.02) {
+        g.save();
+        g.globalCompositeOperation = 'lighter';
+        const gx = cx - 4 + 2.5 * Math.sin(time * 0.9 + x * 0.6);
+        g.strokeStyle = `rgba(255,252,232,${0.5 * glint})`;
+        g.lineWidth = 1.3;
+        g.beginPath();
+        g.moveTo(gx, cy - 10);
+        g.lineTo(gx + 5, cy + 1);
+        g.stroke();
+        g.fillStyle = `rgba(255,255,242,${0.55 * glint})`;
+        g.beginPath();
+        g.arc(gx + 1.5, cy - 4, 1.2 + glint * 1.2, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      }
       return;
     }
     g.fillStyle = b.color;
@@ -298,6 +320,36 @@ export function createRenderer(canvas) {
     g.fillRect(0, 0, VIEW.width, VIEW.height);
   }
 
+  /**
+   * Lay a slow breath of light over the Mirror Line's seam. The line itself keeps its quick shimmer;
+   * this soft halo swells and settles on the game clock, so the seam glows brighter and gentler in turn.
+   */
+  function drawMirrorBreath(game, time) {
+    const x = WORLD.half * TILE - game.camera.x;
+    if (x < -110 || x > VIEW.width + 110) return;
+    const slow = 0.5 + 0.5 * Math.sin(time * 0.85 - Math.PI / 2);
+    const breath = slow * slow * (3 - 2 * slow);
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    const halo = g.createLinearGradient(x - 110, 0, x + 110, 0);
+    const a = 0.05 + 0.11 * breath;
+    halo.addColorStop(0, 'rgba(143,244,255,0)');
+    halo.addColorStop(0.34, `rgba(143,244,255,${a * 0.55})`);
+    halo.addColorStop(0.5, `rgba(255,240,190,${a})`);
+    halo.addColorStop(0.66, `rgba(143,244,255,${a * 0.55})`);
+    halo.addColorStop(1, 'rgba(143,244,255,0)');
+    g.fillStyle = halo;
+    g.fillRect(x - 110, 0, 220, VIEW.height);
+    // A narrow core re-light that follows the same breath, keeping the seam's centre brightest.
+    const core = g.createLinearGradient(x - 9, 0, x + 9, 0);
+    core.addColorStop(0, 'rgba(255,255,255,0)');
+    core.addColorStop(0.5, `rgba(255,252,238,${0.1 + 0.24 * breath})`);
+    core.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = core;
+    g.fillRect(x - 9, 0, 18, VIEW.height);
+    g.restore();
+  }
+
   /** Paint the whole frame for `game` in its mode, `mouse` the aim and `best` the best time kept. */
   function draw(game, mouse, best) {
     drawBackdrop(g, game, game.run.clock);
@@ -305,6 +357,7 @@ export function createRenderer(canvas) {
     drawAbyss(game);
     drawTiles(game);
     drawMirrorLine(g, game, game.run.clock);
+    drawMirrorBreath(game, game.run.clock);
     if (game.run.mode !== MODE_TITLE) {
       drawGhost(game);
       drawWalker(game);
